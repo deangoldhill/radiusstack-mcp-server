@@ -1,0 +1,42 @@
+{
+  "name": "@radiusstack/mcp-server",
+  "version": "0.1.0",
+  "description": "Secure MCP server for RadiusStack administration",
+  "type": "module",
+  "bin": {
+    "radiusstack-mcp": "bin/radiusstack-mcp.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node bin/radiusstack-mcp.js",
+    "test": "node --test"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "radius",
+    "freeradius",
+    "radiusstack"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deangoldhill/radiusstack-mcp-server.git"
+  },
+  "bugs": {
+    "url": "https://github.com/deangoldhill/radiusstack-mcp-server/issues"
+  },
+  "homepage": "https://github.com/deangoldhill/radiusstack-mcp-server#readme",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.26.0",
+    "zod": "^4.6.7"
+  }
+}
