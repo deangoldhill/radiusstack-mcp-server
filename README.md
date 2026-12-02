@@ -27,7 +27,7 @@ The server does **not** proxy arbitrary API routes, return user passwords or NAS
 
 ## Install and configure
 
-Install dependencies in the checked-out repository with `npm ci`. Run the executable with Node.js 20 or later.
+The server is published on npm as [`@radiusstack/mcp-server`](https://www.npmjs.com/package/@radiusstack/mcp-server). Install Node.js 20 or later on the machine running your MCP client. No repository checkout or separate package install is required.
 
 Create a dedicated RadiusStack API administrator/key with only the permissions in the table needed for your tools. Use a tenant administrator, not a platform administrator key. If multi-tenancy is enabled, set `RADIUSSTACK_TENANT_ID` to a numeric tenant ID assigned to that administrator. The new operations reject Global and unassigned tenant IDs. For a single-tenant installation, omit `RADIUSSTACK_TENANT_ID`.
 
@@ -39,8 +39,8 @@ Add this to your Claude Desktop MCP configuration:
 {
   "mcpServers": {
     "radiusstack": {
-      "command": "node",
-      "args": ["/absolute/path/to/radiusstack-mcp-server/bin/radiusstack-mcp.js"],
+      "command": "npx",
+      "args": ["-y", "@radiusstack/mcp-server"],
       "env": {
         "RADIUSSTACK_URL": "https://radius.example.com",
         "RADIUSSTACK_API_KEY": "replace-with-dedicated-least-privilege-key",
@@ -53,7 +53,7 @@ Add this to your Claude Desktop MCP configuration:
 
 ### Other MCP clients
 
-Run `node /absolute/path/to/radiusstack-mcp-server/bin/radiusstack-mcp.js` as a stdio MCP server with the same environment variables. Use HTTPS, especially when sending API keys or shared secrets. Only use `npx -y @radiusstack/mcp-server` if the package has been published to your registry.
+Select **stdio** as the transport. Set the command to `npx`, the arguments to `-y` and `@radiusstack/mcp-server`, and the environment variables as shown above. Use HTTPS, especially when sending API keys or shared secrets.
 
 ### Operational notes
 
