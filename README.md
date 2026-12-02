@@ -22,6 +22,12 @@ A stdio [Model Context Protocol](https://modelcontextprotocol.io/) server for sa
 | `radiusstack_delete_nas` | nas read-write | Delete the NAS matching both its ID and current IPv4 address |
 | `radiusstack_set_user_disabled` | users read-write | Disable or re-enable authentication without deleting the account or disconnecting active sessions |
 | `radiusstack_reset_user_allowance` | users read-write | Reset one assigned plan’s usage baseline without purging accounting history |
+| `radiusstack_get_plan` | plans read-only | View plan settings and assignment count by ID |
+| `radiusstack_create_plan`, `radiusstack_update_plan`, `radiusstack_delete_plan` | plans read-write | Manage data/time limits, reset policy and auto-disconnect on depletion |
+| `radiusstack_get_profile` | users read-only | View profile rules, settings and assignment count by name |
+| `radiusstack_create_profile`, `radiusstack_update_profile`, `radiusstack_delete_profile` | users read-write | Manage NAS IP restrictions, VLAN, installed reply attributes and downstream routing |
+| `radiusstack_set_user_plan` | users read-write; plans read-only when assigning | Set `planId` to a plan ID, or `null` to unassign |
+| `radiusstack_set_user_profile` | users read-write | Set `profile` to a profile name, or `null` to unassign |
 
 The server does **not** proxy arbitrary API routes, return user passwords or NAS secrets through inventory tools, manage API keys, control HA, expose direct restart controls, operate certificates, or delete users.
 
@@ -57,6 +63,9 @@ Select **stdio** as the transport. Set the command to `npx`, the arguments to `-
 
 ### Operational notes
 
+- Plan/profile writes require `confirm: true`. Deleting an assigned plan/profile also requires `removeAssignments: true`. Deleting a plan removes its assignments and usage baselines, not accounting history.
+- Assigning a different plan starts a new usage baseline; reapplying the same plan is a no-op. These assignment tools target user accounts, not MAC device records.
+- Profile edits preserve omitted settings. An explicit `null` clears VLAN or downstream routing; an empty list clears NAS IPs or reply attributes. A profile with custom checks or operators that the RadiusStack save API cannot preserve is view-only in the MCP client. Edit those rules directly in RadiusStack.
 - New write tools require `confirm: true`; configure the MCP client to ask for confirmation before supplying it. NAS edit and delete also require `expectedNasIp` to match the address shown by `radiusstack_list_nas`.
 - NAS changes can restart the RADIUS service through RadiusStack. If a write errors, check RadiusStack before retrying: the database change may already have been saved. NAS editing requires a RadiusStack API that returns the existing RadSec, downstream and CoA/PoD settings; the tool refuses to reset settings it cannot preserve.
 - A NAS shared secret is a write-tool input. It is omitted from tool results, but the MCP client may retain arguments in chat history or logs. Use only a trusted client for secret changes.
@@ -71,14 +80,7 @@ RADIUSSTACK_URL=https://radius.example.com RADIUSSTACK_API_KEY=... npm start
 
 ## Publishing
 
-1. Create the public GitHub repository `deangoldhill/radiusstack-mcp-server` and push this directory.
-2. Create the public npm organization/scope `@radiusstack` (or change `name` in `package.json` to an available unscoped package name).
-3. Authenticate with the npm account that owns the scope: `npm login`.
-4. From a clean release checkout, run `npm test && npm publish --access public`.
-5. Create and push a signed tag such as `v0.1.0`. The included GitHub Action can publish later tagged releases when an `NPM_TOKEN` repository secret is configured.
-6. Confirm installation from a clean machine: `npx -y @radiusstack/mcp-server --help`.
-
-Use semantic versioning. Publish only from a clean, reviewed commit; package contents can be checked before upload with `npm pack --dry-run`.
+Publish each version once. Either run `npm login` and `npm publish /path/to/reviewed-package.tgz --access public`, **or** push a `v*` tag for the GitHub Action to publish using `NPM_TOKEN`. Do not do both for the same version. Check the uploaded package with `npm view @radiusstack/mcp-server version` and `npx -y @radiusstack/mcp-server --help`.
 
 ## Security notes
 

@@ -25,7 +25,7 @@ const optionalUserFields = {
 
 export function createRadiusStackMcpServer(client) {
   if (!client) throw new Error('A RadiusStack API client is required');
-  const server = new McpServer({ name: 'radiusstack-mcp', version: '0.2.0' });
+  const server = new McpServer({ name: 'radiusstack-mcp', version: '0.3.0' });
 
   server.registerTool('radiusstack_get_live_stats', {
     title: 'Get RadiusStack live statistics',

@@ -157,3 +157,84 @@ test('user mutations reject invalid targets or unauthorized tenant scope before 
   assert.equal((await call('set_user_disabled', { username: 'alice', disabled: true, confirm: false })).isError, true);
   assert.deepEqual(calls.map(c => c.key), ['GET /api/auth/context']);
 });
+
+test('plan CRUD reads the exact tenant plan and keeps untouched limits and disconnect settings', async t => {
+  const base = { id: 7, tenant_id: 12, name: 'Day', data_limit_mb: 1024, time_limit_seconds: 60, reset_period: 'daily', auto_pod_on_data_depleted: 1, auto_pod_on_time_depleted: 0 };
+  let plan;
+  const { call } = await connect(t, {
+    'GET /api/plans': () => Response.json(plan ? [plan] : []),
+    'GET /api/plans/7/stats': () => plan ? Response.json({ plan, total_users: 0 }) : new Response(null, { status: 404 }),
+    'POST /api/plans': body => { plan = { ...base, ...body }; return Response.json({ success: true }); },
+    'PUT /api/plans/7': body => { plan = { id: 7, tenant_id: 12, ...body }; return Response.json({ success: true }); },
+    'DELETE /api/plans/7': () => { plan = null; return Response.json({ success: true }); },
+  });
+  const args = { planId: 7, confirm: true };
+  result(await call('create_plan', { name: 'Day', dataLimitMb: 1024, timeLimitSeconds: 60, resetPeriod: 'daily', autoDisconnectOnDataDepleted: true, confirm: true }));
+  assert.equal(result(await call('get_plan', { planId: 7 })).data_limit_mb, 1024);
+  result(await call('update_plan', { ...args, timeLimitSeconds: 180 }));
+  assert.deepEqual(plan, { ...base, time_limit_seconds: 180, auto_pod_on_data_depleted: true, auto_pod_on_time_depleted: false });
+  result(await call('delete_plan', args));
+  assert.equal(plan, null);
+});
+
+test('profile CRUD preserves NAS, VLAN, reply attributes and downstream settings on partial edits', async t => {
+  let state;
+  const data = () => ({ checks: (state?.nas_ips ?? []).map(value => ({ groupname: 'staff', tenant_id: 12, attribute: 'NAS-IP-Address', op: '+=', value })),
+    replies: (state ? [{ attribute: 'Tunnel-Type', value: 'VLAN' }, { attribute: 'Tunnel-Medium-Type', value: 'IEEE-802' }, { attribute: 'Tunnel-Private-Group-ID', value: state.vlan_id }, ...state.reply_attributes] : []).map(row => ({ groupname: 'staff', tenant_id: 12, op: '=', ...row })),
+    downstreamRoutes: state?.downstream_destination_id ? [{ profile_name: 'staff', downstream_destination_id: state.downstream_destination_id, downstream_mode: state.downstream_mode, downstream_validate_response: state.downstream_validate_response ? 1 : 0 }] : [],
+    userCounts: state ? [{ groupname: 'staff', users: 1 }] : [] });
+  const { call } = await connect(t, {
+    'GET /api/profiles/data': () => Response.json(data()),
+    'POST /api/profiles/staff': body => { state = body; return Response.json({ success: true }); },
+    'DELETE /api/profiles/staff': () => { state = null; return Response.json({ success: true }); },
+  });
+  const args = { name: 'staff', confirm: true };
+  result(await call('create_profile', { ...args, nasIps: ['192.0.2.3'], vlanId: 24, replyAttributes: [{ attribute: 'Session-Timeout', value: '300' }], downstream: { destinationId: 5, mode: 'duplicate', validateResponse: true } }));
+  assert.equal(result(await call('get_profile', { name: 'staff' })).vlanId, 24);
+  result(await call('update_profile', { ...args, vlanId: 25 }));
+  assert.deepEqual(state, { nas_ips: ['192.0.2.3'], vlan_id: '25', reply_attributes: [{ attribute: 'Session-Timeout', value: '300' }],
+    downstream_destination_id: 5, downstream_mode: 'duplicate', downstream_validate_response: true });
+  const blocked = await call('delete_profile', args);
+  assert.equal(blocked.isError, true);
+  result(await call('delete_profile', { ...args, removeAssignments: true }));
+  assert.equal(state, null);
+});
+
+test('assignment changes only the requested field, verifies the result and skips same-plan resets', async t => {
+  let user = { username: 'alice', plan_id: null, profile: null, password: 'never-return' };
+  const plan = { id: 7, tenant_id: 12 };
+  const { call, calls } = await connect(t, {
+    'GET /api/plans/7/stats': { plan },
+    'GET /api/profiles': ['staff'],
+    'GET /api/users': () => Response.json({ items: [user], totalPages: 1 }),
+    'PUT /api/users/alice': body => { user = { ...user, ...body }; return Response.json({ success: true }); },
+  });
+  const args = { username: 'alice', confirm: true };
+  assert.equal(result(await call('set_user_plan', { ...args, planId: 7 })).changed, true);
+  assert.equal(result(await call('set_user_plan', { ...args, planId: 7 })).changed, false);
+  result(await call('set_user_profile', { ...args, profile: 'staff' }));
+  result(await call('set_user_plan', { ...args, planId: null }));
+  result(await call('set_user_profile', { ...args, profile: null }));
+  assert.deepEqual(calls.filter(c => c.key.startsWith('PUT')).map(c => c.body), [{ plan_id: 7 }, { profile: 'staff' }, { plan_id: null }, { profile: null }]);
+});
+
+test('a profile save that did not persist the requested settings is reported as unverified', async t => {
+  const { call } = await connect(t, {
+    'GET /api/profiles/data': { checks: [], replies: [{ groupname: 'staff', tenant_id: 12, attribute: 'Session-Timeout', op: '=', value: '300' }], userCounts: [], downstreamRoutes: [] },
+    'POST /api/profiles/staff': { success: true },
+  });
+  const response = await call('update_profile', { name: 'staff', vlanId: 24, confirm: true });
+  assert.match(response.content[0].text, /readback did not confirm/);
+});
+
+test('catalog operations reject foreign plan records, destructive deletes without opt-in, and lossy profile edits', async t => {
+  const { call, calls } = await connect(t, {
+    'GET /api/plans/8/stats': { plan: { id: 8, tenant_id: 99 } },
+    'GET /api/plans/7/stats': { plan: { id: 7, tenant_id: 12 }, total_users: 4 },
+    'GET /api/profiles/data': { checks: [{ groupname: 'staff', tenant_id: 12, attribute: 'NAS-Identifier', op: '==', value: 'edge' }], replies: [], userCounts: [], downstreamRoutes: [] },
+  });
+  assert.match((await call('set_user_plan', { username: 'alice', planId: 8, confirm: true })).content[0].text, /outside the configured tenant/);
+  assert.match((await call('delete_plan', { planId: 7, confirm: true })).content[0].text, /Still assigned/);
+  assert.match((await call('update_profile', { name: 'staff', vlanId: 24, confirm: true })).content[0].text, /cannot safely preserve/);
+  assert.ok(calls.every(c => c.key.startsWith('GET')));
+});

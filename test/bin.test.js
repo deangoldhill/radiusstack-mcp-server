@@ -30,9 +30,11 @@ test('the stdio executable discovers tools and scopes real HTTP calls using RADI
   } }));
   const { tools } = await cli.listTools();
   assert.deepEqual(tools.map(tool => tool.name).sort(), [
-    'create_nas', 'create_user', 'delete_nas', 'get_live_stats', 'get_user_stats', 'list_active_sessions',
+    'create_nas', 'create_plan', 'create_profile', 'create_user', 'delete_nas', 'delete_plan', 'delete_profile',
+    'get_live_stats', 'get_plan', 'get_profile', 'get_user_stats', 'list_active_sessions',
     'list_audit_logs', 'list_auth_failures', 'list_nas', 'list_plans', 'list_profiles', 'list_users',
-    'reset_user_allowance', 'set_user_disabled', 'update_nas', 'update_user',
+    'reset_user_allowance', 'set_user_disabled', 'set_user_plan', 'set_user_profile',
+    'update_nas', 'update_plan', 'update_profile', 'update_user',
   ].map(name => `radiusstack_${name}`));
   const result = await cli.callTool({ name: 'radiusstack_list_profiles', arguments: {} });
   assert.deepEqual(JSON.parse(result.content[0].text), ['staff']);

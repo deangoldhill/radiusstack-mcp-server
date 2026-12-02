@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { registerCatalog } from './catalog.js';
 
 const positiveInt = z.number().int().positive();
 const pagination = {
@@ -191,4 +192,6 @@ export function registerOperations(server, client, jsonResult, errorResult) {
         throw error;
       }
     }, { readOnly: false, destructive: true });
+
+  registerCatalog({ register, request, write, scopedRows, pick });
 }
