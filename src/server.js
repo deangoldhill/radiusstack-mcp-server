@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { registerOperations } from './operations.js';
 
 function jsonResult(value) {
   return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] };
@@ -24,7 +25,7 @@ const optionalUserFields = {
 
 export function createRadiusStackMcpServer(client) {
   if (!client) throw new Error('A RadiusStack API client is required');
-  const server = new McpServer({ name: 'radiusstack-mcp', version: '0.1.0' });
+  const server = new McpServer({ name: 'radiusstack-mcp', version: '0.2.0' });
 
   server.registerTool('radiusstack_get_live_stats', {
     title: 'Get RadiusStack live statistics',
@@ -75,5 +76,6 @@ export function createRadiusStackMcpServer(client) {
     try { return jsonResult(await client.updateUser(user, changes)); } catch (error) { return errorResult(error); }
   });
 
+  registerOperations(server, client, jsonResult, errorResult);
   return server;
 }

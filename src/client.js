@@ -21,29 +21,38 @@ function asQuery(params) {
 }
 
 export class RadiusStackClient {
-  constructor({ baseUrl, apiKey, fetchImpl = globalThis.fetch }) {
+  constructor({ baseUrl, apiKey, tenantId, fetchImpl = globalThis.fetch }) {
     if (!baseUrl || !apiKey) throw new Error('RadiusStack base URL and API key are required');
     if (typeof fetchImpl !== 'function') throw new Error('A fetch implementation is required');
     this.baseUrl = new URL(baseUrl).toString().replace(/\/$/, '');
     this.apiKey = apiKey;
+    if (tenantId !== undefined && tenantId !== null && tenantId !== '') {
+      const value = String(tenantId);
+      if (value !== 'global' && (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value)))) throw new Error('RadiusStack tenant ID must be a positive integer or "global"');
+      this.tenantId = value;
+    }
     this.fetchImpl = fetchImpl;
   }
 
-  async request(path, { method = 'GET', query, body } = {}) {
+  async request(path, { method = 'GET', query, body, safeErrors = false } = {}) {
     const queryString = query ? asQuery(query) : '';
     const url = `${this.baseUrl}${path}${queryString ? `?${queryString}` : ''}`;
     const response = await this.fetchImpl(url, {
       method,
+      redirect: 'error',
       headers: {
         'Accept': 'application/json',
         'X-API-Key': this.apiKey,
+        ...(this.tenantId ? { 'X-Tenant-ID': this.tenantId } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
 
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new RadiusStackApiError(response.status, data.error || response.statusText || 'Unknown error');
+    if (!response.ok) throw new RadiusStackApiError(response.status, safeErrors
+      ? (response.status === 401 || response.status === 403 ? 'Check API key permissions and tenant membership' : 'Request rejected; check RadiusStack before retrying a write')
+      : data?.error || response.statusText || 'Unknown error');
     return data;
   }
 

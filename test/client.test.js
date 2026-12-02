@@ -63,3 +63,20 @@ test('non-success API responses expose status and error without leaking credenti
       && !error.message.includes('very-secret-api-key'),
   );
 });
+
+test('tenant ID is forwarded as the RadiusStack tenant-selection header', async () => {
+  let request;
+  const client = new RadiusStackClient({
+    baseUrl: 'https://radius.example.test',
+    apiKey: 'test-key',
+    tenantId: '7',
+    fetchImpl: async (input, init) => {
+      request = { url: String(input), init };
+      return response(200, { items: [], total: 0, page: 1, pageSize: 25, totalPages: 1 });
+    },
+  });
+
+  await client.listUsers();
+
+  assert.equal(request.init.headers['X-Tenant-ID'], '7');
+});
